@@ -1,0 +1,81 @@
+# Builds a Dockerfile into a container image, publishes it to the private registry, and asks the
+# cluster to run it.
+name: Docker app
+
+on:
+  workflow_call:
+    inputs:
+      image:
+        description: Name of the image in the registry
+        type: string
+        required: true
+      context:
+        description: Folder the build can read
+        type: string
+        default: .
+      dockerfile:
+        description: Path of the Dockerfile from the repository root; by default the one in the context folder
+        type: string
+        default: ""
+      app:
+        description: App to update on the cluster; leave empty to only publish the image
+        type: string
+        default: ""
+      component:
+        description: Component to update, for an app that has several
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - uses: aws-actions/amazon-ecr-login@4e2d8e39d7a39068ab482ed3757ebcfbe06f5e47 # v2.2.1
+
+      - name: Choose the tag
+        id: tag
+        env:
+          IMAGE: ${{ inputs.image }}
+        run: |
+          tag="$GITHUB_REF_NAME-${GITHUB_SHA::12}"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          # Tags are never overwritten, so a re-run of a published commit only deploys it again.
+          if aws ecr describe-images --repository-name "$IMAGE" --image-ids "imageTag=$tag" > /dev/null 2>&1; then
+            echo "published=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        if: steps.tag.outputs.published != 'true'
+
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        if: steps.tag.outputs.published != 'true'
+        with:
+          context: ${{ inputs.context }}
+          file: ${{ inputs.dockerfile }}
+          platforms: linux/amd64
+          push: true
+          tags: ${{ vars.IMAGE_REGISTRY }}/${{ inputs.image }}:${{ steps.tag.outputs.tag }}
+          cache-from: type=gha,scope=${{ inputs.image }}
+          cache-to: type=gha,scope=${{ inputs.image }},mode=max
+          # Attestations are stored as untagged images, which the registry cleans up.
+          provenance: false
+
+      - uses: Ryokutek/workflows/set-version@v1
+        if: inputs.app != ''
+        with:
+          app: ${{ inputs.app }}
+          component: ${{ inputs.component }}
+          tag: ${{ steps.tag.outputs.tag }}
+          deployer-parameter: ${{ vars.DEPLOYER_PARAMETER }}

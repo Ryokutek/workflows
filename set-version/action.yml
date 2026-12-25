@@ -1,0 +1,58 @@
+name: Set version
+description: Asks the infrastructure repository to run a new version of an app. Needs an AWS login that can read the deployer parameter.
+
+inputs:
+  app:
+    description: App to update
+    required: true
+  component:
+    description: Component to update, for an app that has several
+    default: ""
+  tag:
+    description: Image tag to run
+    required: true
+  deployer-parameter:
+    description: SSM parameter that holds the deployer GitHub App (id and private_key, as JSON)
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Read the deployer app
+      id: deployer
+      shell: bash
+      env:
+        PARAMETER: ${{ inputs.deployer-parameter }}
+      run: |
+        deployer="$(aws ssm get-parameter --name "$PARAMETER" --with-decryption --query Parameter.Value --output text)"
+        key="$(jq -r .private_key <<< "$deployer")"
+        while IFS= read -r line; do
+          [ -z "$line" ] || echo "::add-mask::$line"
+        done <<< "$key"
+        {
+          echo "id=$(jq -r .id <<< "$deployer")"
+          echo "key<<END_OF_KEY"
+          echo "$key"
+          echo "END_OF_KEY"
+        } >> "$GITHUB_OUTPUT"
+
+    - uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+      id: token
+      with:
+        app-id: ${{ steps.deployer.outputs.id }}
+        private-key: ${{ steps.deployer.outputs.key }}
+        owner: Ryokutek
+        repositories: ryokutek-infrastructure
+        permission-actions: write
+
+    - name: Ask for the new version
+      shell: bash
+      env:
+        GH_TOKEN: ${{ steps.token.outputs.token }}
+        APP: ${{ inputs.app }}
+        COMPONENT: ${{ inputs.component }}
+        TAG: ${{ inputs.tag }}
+      run: |
+        gh workflow run set-version.yml --repo Ryokutek/ryokutek-infrastructure --ref main \
+          -f app="$APP" -f component="$COMPONENT" -f tag="$TAG"
+        echo "Asked for **$APP $COMPONENT** \`$TAG\`" >> "$GITHUB_STEP_SUMMARY"
