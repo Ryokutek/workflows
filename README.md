@@ -39,7 +39,10 @@ The project must first be registered in the infrastructure repository (its CI ru
 place in the registry and the variables these workflows read. No secrets are stored in any project: a job
 logs in to AWS with a short-lived token from GitHub.
 
-An image is tagged `<branch>-<commit>`. Re-running a published commit builds nothing and only deploys it again.
+**The same code is built once.** An image is first tagged after the exact files it was built from, and each
+release adds a `<branch>-<commit>` tag to it. When a tested branch is merged unchanged, the release ships the
+very same image without building again. So nothing about an environment may be baked into an image: test and
+production differ only in their app files.
 
 ## Change
 

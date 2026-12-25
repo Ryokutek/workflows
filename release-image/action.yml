@@ -1,0 +1,88 @@
+name: Release image
+description: Gives a built image its version tag and, for an app on the cluster, asks for that version to run. Needs the login from find-image.
+
+inputs:
+  image:
+    description: Name of the image in the registry
+    required: true
+  build-tag:
+    description: Tag the image was built with
+    required: true
+  app:
+    description: App to update on the cluster; empty only adds the version tag
+    default: ""
+  component:
+    description: Component to update, for an app that has several
+    default: ""
+  deployer-parameter:
+    description: SSM parameter that holds the deployer GitHub App (client_id and private_key, as JSON)
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Add the version tag
+      id: version
+      shell: bash
+      env:
+        IMAGE: ${{ inputs.image }}
+        BUILD_TAG: ${{ inputs.build-tag }}
+      run: |
+        version="$GITHUB_REF_NAME-${GITHUB_SHA::12}"
+        echo "version=$version" >> "$GITHUB_OUTPUT"
+        # Tags are never overwritten; a re-run finds its own tag and only asks for the version again.
+        if aws ecr describe-images --repository-name "$IMAGE" --image-ids "imageTag=$version" > /dev/null 2>&1; then
+          exit 0
+        fi
+        work="$(mktemp -d)"
+        aws ecr batch-get-image --repository-name "$IMAGE" --image-ids "imageTag=$BUILD_TAG" \
+          --accepted-media-types application/vnd.oci.image.manifest.v1+json application/vnd.oci.image.index.v1+json \
+            application/vnd.docker.distribution.manifest.v2+json application/vnd.docker.distribution.manifest.list.v2+json \
+          > "$work/image.json"
+        jq -je '.images[0].imageManifest' "$work/image.json" > "$work/manifest"
+        aws ecr put-image --repository-name "$IMAGE" --image-tag "$version" \
+          --image-manifest "file://$work/manifest" \
+          --image-manifest-media-type "$(jq -r '.images[0].imageManifestMediaType' "$work/image.json")" > /dev/null
+        echo "Published \`$IMAGE:$version\`" >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Read the deployer app
+      id: deployer
+      if: inputs.app != ''
+      shell: bash
+      env:
+        PARAMETER: ${{ inputs.deployer-parameter }}
+      run: |
+        deployer="$(aws ssm get-parameter --name "$PARAMETER" --with-decryption --query Parameter.Value --output text)"
+        key="$(jq -r .private_key <<< "$deployer")"
+        while IFS= read -r line; do
+          [ -z "$line" ] || echo "::add-mask::$line"
+        done <<< "$key"
+        {
+          echo "client-id=$(jq -r .client_id <<< "$deployer")"
+          echo "key<<END_OF_KEY"
+          echo "$key"
+          echo "END_OF_KEY"
+        } >> "$GITHUB_OUTPUT"
+
+    - uses: actions/create-github-app-token@v3
+      id: token
+      if: inputs.app != ''
+      with:
+        client-id: ${{ steps.deployer.outputs.client-id }}
+        private-key: ${{ steps.deployer.outputs.key }}
+        owner: Ryokutek
+        repositories: ryokutek-infrastructure
+        permission-actions: write
+
+    - name: Ask for the new version
+      if: inputs.app != ''
+      shell: bash
+      env:
+        GH_TOKEN: ${{ steps.token.outputs.token }}
+        APP: ${{ inputs.app }}
+        COMPONENT: ${{ inputs.component }}
+        VERSION: ${{ steps.version.outputs.version }}
+      run: |
+        gh workflow run set-version.yml --repo Ryokutek/ryokutek-infrastructure --ref main \
+          -f app="$APP" -f component="$COMPONENT" -f tag="$VERSION"
+        echo "Asked the cluster to run **$APP $COMPONENT** \`$VERSION\`" >> "$GITHUB_STEP_SUMMARY"

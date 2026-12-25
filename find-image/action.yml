@@ -1,0 +1,51 @@
+name: Find image
+description: Logs in to the registry and looks for an image already built from exactly this code.
+
+inputs:
+  role:
+    description: AWS role to log in with
+    required: true
+  region:
+    description: AWS region of the registry
+    required: true
+  image:
+    description: Name of the image in the registry
+    required: true
+
+outputs:
+  build-tag:
+    description: Tag that names an image after the code it is built from
+    value: ${{ steps.find.outputs.build-tag }}
+  ready:
+    description: Whether that image already exists
+    value: ${{ steps.find.outputs.ready }}
+
+runs:
+  using: composite
+  steps:
+    - uses: aws-actions/configure-aws-credentials@v6
+      with:
+        role-to-assume: ${{ inputs.role }}
+        aws-region: ${{ inputs.region }}
+
+    - uses: aws-actions/amazon-ecr-login@v2
+
+    - id: find
+      shell: bash
+      env:
+        IMAGE: ${{ inputs.image }}
+      run: |
+        # Commits with the same files share this tag, so a release ships the very image that was tested.
+        tree="$(git rev-parse 'HEAD^{tree}')"
+        tag="tree-${tree::12}"
+        if answer="$(aws ecr describe-images --repository-name "$IMAGE" --image-ids "imageTag=$tag" 2>&1)"; then
+          ready=true
+        elif [[ "$answer" == *ImageNotFoundException* ]]; then
+          ready=false
+        else
+          echo "$answer" >&2
+          exit 1
+        fi
+        echo "$IMAGE:$tag, already built: $ready"
+        echo "build-tag=$tag" >> "$GITHUB_OUTPUT"
+        echo "ready=$ready" >> "$GITHUB_OUTPUT"

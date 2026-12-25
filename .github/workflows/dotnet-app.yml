@@ -49,42 +49,30 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: aws-actions/configure-aws-credentials@v6
+      - uses: Ryokutek/workflows/find-image@v1
+        id: image
         with:
-          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
-          aws-region: ${{ vars.AWS_REGION }}
-
-      - uses: aws-actions/amazon-ecr-login@v2
-
-      - name: Choose the tag
-        id: tag
-        env:
-          IMAGE: ${{ inputs.image }}
-        run: |
-          tag="$GITHUB_REF_NAME-${GITHUB_SHA::12}"
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          # Tags are never overwritten, so a re-run of a published commit only deploys it again.
-          if aws ecr describe-images --repository-name "$IMAGE" --image-ids "imageTag=$tag" > /dev/null 2>&1; then
-            echo "published=true" >> "$GITHUB_OUTPUT"
-          fi
+          role: ${{ vars.AWS_ROLE_ARN }}
+          region: ${{ vars.AWS_REGION }}
+          image: ${{ inputs.image }}
 
       - uses: actions/setup-dotnet@v6
-        if: steps.tag.outputs.published != 'true'
+        if: steps.image.outputs.ready != 'true'
         with:
           dotnet-version: ${{ inputs.dotnet-version }}
 
       - uses: actions/setup-node@v7
-        if: steps.tag.outputs.published != 'true' && inputs.node-version != ''
+        if: steps.image.outputs.ready != 'true' && inputs.node-version != ''
         with:
           node-version: ${{ inputs.node-version }}
 
       - name: Build and publish the image
-        if: steps.tag.outputs.published != 'true'
+        if: steps.image.outputs.ready != 'true'
         env:
           PROJECT: ${{ inputs.project }}
           REGISTRY: ${{ vars.IMAGE_REGISTRY }}
           IMAGE: ${{ inputs.image }}
-          TAG: ${{ steps.tag.outputs.tag }}
+          TAG: ${{ steps.image.outputs.build-tag }}
           ARGUMENTS: ${{ inputs.arguments }}
         run: |
           read -ra arguments <<< "$ARGUMENTS"
@@ -95,10 +83,10 @@ jobs:
             -p:ContainerImageTag="$TAG" \
             "${arguments[@]}"
 
-      - uses: Ryokutek/workflows/set-version@v1
-        if: inputs.app != ''
+      - uses: Ryokutek/workflows/release-image@v1
         with:
+          image: ${{ inputs.image }}
+          build-tag: ${{ steps.image.outputs.build-tag }}
           app: ${{ inputs.app }}
           component: ${{ inputs.component }}
-          tag: ${{ steps.tag.outputs.tag }}
           deployer-parameter: ${{ vars.DEPLOYER_PARAMETER }}
