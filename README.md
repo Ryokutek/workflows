@@ -44,4 +44,4 @@ An image is tagged `<branch>-<commit>`. Re-running a published commit builds not
 ## Change
 
 `v1` is what projects use: move the tag after a compatible change, and start `v2` for a breaking one.
-Actions from other authors are pinned to a commit.
+Actions from other authors are used by major version.
