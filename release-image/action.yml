@@ -8,6 +8,9 @@ inputs:
   build-tag:
     description: Tag the image was built with
     required: true
+  number:
+    description: Version number from find-image
+    required: true
   app:
     description: App to update on the cluster; empty only adds the version tag
     default: ""
@@ -27,8 +30,9 @@ runs:
       env:
         IMAGE: ${{ inputs.image }}
         BUILD_TAG: ${{ inputs.build-tag }}
+        NUMBER: ${{ inputs.number }}
       run: |
-        version="$GITHUB_REF_NAME-${GITHUB_SHA::12}"
+        version="$NUMBER-$GITHUB_REF_NAME"
         echo "version=$version" >> "$GITHUB_OUTPUT"
         # Tags are never overwritten; a re-run finds its own tag and only asks for the version again.
         if aws ecr describe-images --repository-name "$IMAGE" --image-ids "imageTag=$version" > /dev/null 2>&1; then

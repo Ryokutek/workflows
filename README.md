@@ -32,6 +32,7 @@ jobs:
     with:
       project: src/MyApp
       image: my-app
+      version: "1.0"
       app: my-app
 ```
 
@@ -39,9 +40,12 @@ The project must first be registered in the infrastructure repository (its CI ru
 place in the registry and the variables these workflows read. No secrets are stored in any project: a job
 logs in to AWS with a short-lived token from GitHub.
 
-**The same code is built once.** An image is first tagged after the exact files it was built from, and each
-release adds a `<branch>-<commit>` tag to it. When a tested branch is merged unchanged, the release ships the
-very same image without building again. So nothing about an environment may be baked into an image: test and
+**Images are tagged `<version>-<branch>`**, such as `1.0.57-develop`. The project chooses the first two numbers
+(`version`), and the build counts the third.
+
+**The same code is built once.** When a tested branch is merged unchanged, the release ships the very same
+image under the same number: `1.0.57-develop` becomes `1.0.57-main`. To recognize unchanged code, every image
+also carries a technical `tree-…` tag named after the exact files it was built from. So nothing about an environment may be baked into an image: test and
 production differ only in their app files.
 
 ## Change

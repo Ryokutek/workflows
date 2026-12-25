@@ -9,6 +9,10 @@ on:
         description: Name of the image in the registry
         type: string
         required: true
+      version:
+        description: First two numbers of the version, such as "1.0"; the build adds the third
+        type: string
+        required: true
       context:
         description: Folder the build can read
         type: string
@@ -43,6 +47,7 @@ jobs:
           role: ${{ vars.AWS_ROLE_ARN }}
           region: ${{ vars.AWS_REGION }}
           image: ${{ inputs.image }}
+          version: ${{ inputs.version }}
 
       - uses: docker/setup-buildx-action@v4
         if: steps.image.outputs.ready != 'true'
@@ -64,6 +69,7 @@ jobs:
         with:
           image: ${{ inputs.image }}
           build-tag: ${{ steps.image.outputs.build-tag }}
+          number: ${{ steps.image.outputs.number }}
           app: ${{ inputs.app }}
           component: ${{ inputs.component }}
           deployer-parameter: ${{ vars.DEPLOYER_PARAMETER }}

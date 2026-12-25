@@ -13,6 +13,10 @@ on:
         description: Name of the image in the registry
         type: string
         required: true
+      version:
+        description: First two numbers of the version, such as "1.0"; the build adds the third
+        type: string
+        required: true
       app:
         description: App to update on the cluster; leave empty to only publish the image
         type: string
@@ -55,6 +59,7 @@ jobs:
           role: ${{ vars.AWS_ROLE_ARN }}
           region: ${{ vars.AWS_REGION }}
           image: ${{ inputs.image }}
+          version: ${{ inputs.version }}
 
       - uses: actions/setup-dotnet@v6
         if: steps.image.outputs.ready != 'true'
@@ -73,6 +78,7 @@ jobs:
           REGISTRY: ${{ vars.IMAGE_REGISTRY }}
           IMAGE: ${{ inputs.image }}
           TAG: ${{ steps.image.outputs.build-tag }}
+          NUMBER: ${{ steps.image.outputs.number }}
           ARGUMENTS: ${{ inputs.arguments }}
         run: |
           read -ra arguments <<< "$ARGUMENTS"
@@ -81,12 +87,15 @@ jobs:
             -p:ContainerRegistry="$REGISTRY" \
             -p:ContainerRepository="$IMAGE" \
             -p:ContainerImageTag="$TAG" \
+            -p:Version="$NUMBER" \
+            -p:SourceRevisionId="${GITHUB_SHA::12}" \
             "${arguments[@]}"
 
       - uses: Ryokutek/workflows/release-image@v1
         with:
           image: ${{ inputs.image }}
           build-tag: ${{ steps.image.outputs.build-tag }}
+          number: ${{ steps.image.outputs.number }}
           app: ${{ inputs.app }}
           component: ${{ inputs.component }}
           deployer-parameter: ${{ vars.DEPLOYER_PARAMETER }}

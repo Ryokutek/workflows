@@ -1,5 +1,5 @@
 name: Find image
-description: Logs in to the registry and looks for an image already built from exactly this code.
+description: Logs in to the registry, looks for an image already built from exactly this code, and chooses the version.
 
 inputs:
   role:
@@ -11,6 +11,9 @@ inputs:
   image:
     description: Name of the image in the registry
     required: true
+  version:
+    description: First two numbers of the version, such as 1.0; the build adds the third
+    required: true
 
 outputs:
   build-tag:
@@ -19,6 +22,9 @@ outputs:
   ready:
     description: Whether that image already exists
     value: ${{ steps.find.outputs.ready }}
+  number:
+    description: Version number, such as 1.0.57
+    value: ${{ steps.find.outputs.number }}
 
 runs:
   using: composite
@@ -34,18 +40,25 @@ runs:
       shell: bash
       env:
         IMAGE: ${{ inputs.image }}
+        VERSION: ${{ inputs.version }}
       run: |
+        [[ "$VERSION" =~ ^[0-9]+\.[0-9]+$ ]] || { echo "version must be two numbers, such as 1.0" >&2; exit 1; }
+        number="$VERSION.$GITHUB_RUN_NUMBER"
         # Commits with the same files share this tag, so a release ships the very image that was tested.
         tree="$(git rev-parse 'HEAD^{tree}')"
         tag="tree-${tree::12}"
         if answer="$(aws ecr describe-images --repository-name "$IMAGE" --image-ids "imageTag=$tag" 2>&1)"; then
           ready=true
+          # Unchanged code keeps the number it was tested with.
+          known="$(jq -r '.imageDetails[0].imageTags[]' <<< "$answer" | grep -oE '^[0-9]+\.[0-9]+\.[0-9]+' | sort -V | tail -1 || true)"
+          number="${known:-$number}"
         elif [[ "$answer" == *ImageNotFoundException* ]]; then
           ready=false
         else
           echo "$answer" >&2
           exit 1
         fi
-        echo "$IMAGE:$tag, already built: $ready"
+        echo "$IMAGE $number ($tag), already built: $ready"
         echo "build-tag=$tag" >> "$GITHUB_OUTPUT"
         echo "ready=$ready" >> "$GITHUB_OUTPUT"
+        echo "number=$number" >> "$GITHUB_OUTPUT"
