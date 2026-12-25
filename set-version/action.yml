@@ -12,7 +12,7 @@ inputs:
     description: Image tag to run
     required: true
   deployer-parameter:
-    description: SSM parameter that holds the deployer GitHub App (id and private_key, as JSON)
+    description: SSM parameter that holds the deployer GitHub App (client_id and private_key, as JSON)
     required: true
 
 runs:
@@ -30,7 +30,7 @@ runs:
           [ -z "$line" ] || echo "::add-mask::$line"
         done <<< "$key"
         {
-          echo "id=$(jq -r .id <<< "$deployer")"
+          echo "client-id=$(jq -r .client_id <<< "$deployer")"
           echo "key<<END_OF_KEY"
           echo "$key"
           echo "END_OF_KEY"
@@ -39,7 +39,7 @@ runs:
     - uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
       id: token
       with:
-        app-id: ${{ steps.deployer.outputs.id }}
+        client-id: ${{ steps.deployer.outputs.client-id }}
         private-key: ${{ steps.deployer.outputs.key }}
         owner: Ryokutek
         repositories: ryokutek-infrastructure
