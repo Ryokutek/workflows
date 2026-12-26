@@ -1,0 +1,41 @@
+name: Publish packages
+description: Packs a .NET solution and publishes its packages to nuget.org without a stored key. Versions already published are skipped. The job needs the id-token write permission.
+
+inputs:
+  user:
+    description: nuget.org account that owns the packages and trusts the calling workflow
+    required: true
+  project:
+    description: Solution, project, or folder to pack
+    default: .
+  dotnet-version:
+    description: .NET SDK version
+    default: 10.0.x
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-dotnet@v6
+      with:
+        dotnet-version: ${{ inputs.dotnet-version }}
+
+    - name: Pack
+      shell: bash
+      env:
+        PROJECT: ${{ inputs.project }}
+        DOTNET_NOLOGO: "true"
+      run: dotnet pack "$PROJECT" --configuration Release --output "$RUNNER_TEMP/packages"
+
+    # nuget.org exchanges GitHub's token for a key that lives one hour, so it is requested just before use.
+    - uses: NuGet/login@v1
+      id: login
+      with:
+        user: ${{ inputs.user }}
+
+    - name: Publish
+      shell: bash
+      env:
+        KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+      run: |
+        dotnet nuget push "$RUNNER_TEMP/packages/*.nupkg" --api-key "$KEY" \
+          --source https://api.nuget.org/v3/index.json --skip-duplicate

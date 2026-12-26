@@ -48,6 +48,30 @@ image under the same number: `1.0.57-develop` becomes `1.0.57-main`. To recogniz
 also carries a technical `tree-…` tag named after the exact files it was built from. So nothing about an environment may be baked into an image: test and
 production differ only in their app files.
 
+## Publish NuGet packages
+
+`publish-packages` packs a solution and publishes it to nuget.org. It is an action, not a workflow, so
+nuget.org sees the project's own workflow file:
+
+```yaml
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Ryokutek/workflows/publish-packages@v1
+        with:
+          user: my-nuget-account
+```
+
+No key is stored. The package owner allows it once on nuget.org: account menu, *Trusted Publishing*, a new
+policy with the GitHub owner, the repository, and the workflow's file name. Raise `<Version>` to publish; a
+version that already exists is skipped.
+
 ## Change
 
 `v1` is what projects use: move the tag after a compatible change, and start `v2` for a breaking one.
