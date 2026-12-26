@@ -58,6 +58,8 @@ jobs:
           context: ${{ inputs.context }}
           file: ${{ inputs.dockerfile }}
           platforms: linux/amd64
+          # Lets a Dockerfile build on another image of the private registry.
+          build-args: REGISTRY=${{ vars.IMAGE_REGISTRY }}
           push: true
           tags: ${{ vars.IMAGE_REGISTRY }}/${{ inputs.image }}:${{ steps.image.outputs.build-tag }}
           cache-from: type=gha,scope=${{ inputs.image }}
