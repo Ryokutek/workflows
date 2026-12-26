@@ -21,10 +21,6 @@ on:
         description: App to update on the cluster; leave empty to only publish the image
         type: string
         default: ""
-      component:
-        description: Component to update, for an app that has several
-        type: string
-        default: ""
       dotnet-version:
         description: .NET SDK version
         type: string
@@ -97,5 +93,4 @@ jobs:
           build-tag: ${{ steps.image.outputs.build-tag }}
           number: ${{ steps.image.outputs.number }}
           app: ${{ inputs.app }}
-          component: ${{ inputs.component }}
           deployer-parameter: ${{ vars.DEPLOYER_PARAMETER }}

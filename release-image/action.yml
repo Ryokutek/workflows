@@ -14,9 +14,6 @@ inputs:
   app:
     description: App to update on the cluster; empty only adds the version tag
     default: ""
-  component:
-    description: Component to update, for an app that has several
-    default: ""
   deployer-parameter:
     description: SSM parameter that holds the deployer GitHub App (client_id and private_key, as JSON)
     required: true
@@ -84,9 +81,8 @@ runs:
       env:
         GH_TOKEN: ${{ steps.token.outputs.token }}
         APP: ${{ inputs.app }}
-        COMPONENT: ${{ inputs.component }}
         VERSION: ${{ steps.version.outputs.version }}
       run: |
         gh workflow run set-version.yml --repo Ryokutek/ryokutek-infrastructure --ref main \
-          -f app="$APP" -f component="$COMPONENT" -f tag="$VERSION"
-        echo "Asked the cluster to run **$APP $COMPONENT** \`$VERSION\`" >> "$GITHUB_STEP_SUMMARY"
+          -f app="$APP" -f tag="$VERSION"
+        echo "Asked the cluster to run **$APP** \`$VERSION\`" >> "$GITHUB_STEP_SUMMARY"
