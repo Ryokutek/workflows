@@ -2,8 +2,8 @@ name: Find image
 description: Logs in to the registry, looks for an image already built from exactly this code, and chooses the version.
 
 inputs:
-  role:
-    description: AWS role to log in with
+  role-prefix:
+    description: Start of the AWS role to log in with; the first part of the image name completes it
     required: true
   region:
     description: AWS region of the registry
@@ -29,9 +29,16 @@ outputs:
 runs:
   using: composite
   steps:
+    - id: role
+      shell: bash
+      env:
+        PREFIX: ${{ inputs.role-prefix }}
+        IMAGE: ${{ inputs.image }}
+      run: echo "arn=$PREFIX${IMAGE%%/*}" >> "$GITHUB_OUTPUT"
+
     - uses: aws-actions/configure-aws-credentials@v6
       with:
-        role-to-assume: ${{ inputs.role }}
+        role-to-assume: ${{ steps.role.outputs.arn }}
         aws-region: ${{ inputs.region }}
 
     - uses: aws-actions/amazon-ecr-login@v2

@@ -52,7 +52,7 @@ jobs:
       - uses: Ryokutek/workflows/find-image@v1
         id: image
         with:
-          role: ${{ vars.AWS_ROLE_ARN }}
+          role-prefix: ${{ vars.AWS_ROLE_PREFIX }}
           region: ${{ vars.AWS_REGION }}
           image: ${{ inputs.image }}
           version: ${{ inputs.version }}

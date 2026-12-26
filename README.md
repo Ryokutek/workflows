@@ -37,8 +37,10 @@ jobs:
 ```
 
 The project must first be registered in the infrastructure repository (its CI runbook), which gives it a
-place in the registry and the variables these workflows read. No secrets are stored in any project: a job
-logs in to AWS with a short-lived token from GitHub.
+place in the registry and an AWS role. The role is named after the first part of the image name: `my-app` and
+`my-app/web` both use the role of `my-app`. No secrets are stored in any project: a job logs in to AWS with a
+short-lived token from GitHub, and everything else these workflows read is in the organization's Actions
+variables.
 
 **Images are tagged `<version>-<branch>`**, such as `1.0.57-develop`. The project chooses the first two numbers
 (`version`), and the build counts the third.
